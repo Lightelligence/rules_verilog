@@ -82,10 +82,15 @@ def validate_vcs_runtime_options(options, parser):
             parser.error("--vcs-cm-tgl requires toggle coverage. Stopping before Bazel starts.")
     if options.vcs_cm_hier is not None:
         # CLI paths belong to the invocation directory, unlike Bazel metadata.
-        options.vcs_cm_hier = os.path.abspath(options.vcs_cm_hier)
-        if not os.path.isfile(options.vcs_cm_hier):
-            parser.error("The specified VCS coverage hierarchy file does not exist: {}. "
-                         "Stopping before Bazel starts.".format(options.vcs_cm_hier))
+        # VCS accepts several files in one -cm_hier joined with '+'.
+        hier_files = [os.path.abspath(part) for part in options.vcs_cm_hier.split('+') if part]
+        if not hier_files:
+            parser.error("--vcs-cm-hier needs at least one file. Stopping before Bazel starts.")
+        for hier_file in hier_files:
+            if not os.path.isfile(hier_file):
+                parser.error("The specified VCS coverage hierarchy file does not exist: {}. "
+                             "Stopping before Bazel starts.".format(hier_file))
+        options.vcs_cm_hier = '+'.join(hier_files)
     if not options.xprop and any([
             options.vcs_xprop_flowctrl,
             options.vcs_xprop_mmsopt,

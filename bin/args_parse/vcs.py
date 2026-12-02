@@ -69,8 +69,9 @@ def add_vcs_arguments(parser):
                        parent='--vcs-cm',
                        type=str,
                        default=None,
-                       help=('Pass an existing -cm_hier configuration file to VCS. Requires --vcs-cm; the path is '
-                             'validated before Bazel starts and overrides the testbench vcs_cm_hier setting.'))
+                       help=('Pass an existing -cm_hier configuration file to VCS, or several joined with \'+\' '
+                             '(a.cfg+b.cfg). Requires --vcs-cm; every path is validated before Bazel starts '
+                             'and overrides the testbench vcs_cm_hier setting.'))
     add_child_argument(gvcs,
                        '--vcs-coverage-incremental',
                        parent='--vcs-cm',

@@ -328,9 +328,12 @@ class VcsSimulator(SimulatorInterface):
         cm_hier = self.options.vcs_cm_hier or getattr(vcomp_job, "tb_options", {}).get("vcs_cm_hier")
         if cm_hier:
             runfiles_main = getattr(vcomp_job, "bazel_runfiles_main", None)
-            if not os.path.isabs(cm_hier) and runfiles_main:
-                cm_hier = os.path.join(runfiles_main, cm_hier)
-            inputs["extra_input_paths"].append(cm_hier)
+            for hier_file in cm_hier.split("+"):
+                if not hier_file:
+                    continue
+                if not os.path.isabs(hier_file) and runfiles_main:
+                    hier_file = os.path.join(runfiles_main, hier_file)
+                inputs["extra_input_paths"].append(hier_file)
         if getattr(vcomp_job, "vcs_three_step", False):
             for path in (
                     getattr(vcomp_job, "vcs_vlogan_args", None),

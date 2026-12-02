@@ -427,6 +427,41 @@ class SimmerRuntimeHardeningTest(unittest.TestCase):
     def test_vcs_relative_coverage_config_uses_invocation_directory(self):
         self._check_relative_coverage_config("VCS")
 
+    def test_vcs_cm_hier_accepts_plus_joined_files(self):
+        with tempfile.TemporaryDirectory() as temporary_dir, contextlib.chdir(temporary_dir):
+            root = Path(temporary_dir)
+            first, second = root / "a.cfg", root / "b.cfg"
+            first.write_text("+tree a\n", encoding="utf-8")
+            second.write_text("+tree b\n", encoding="utf-8")
+            options = parse_args(
+                ["--simulator", "VCS", "--no-vcs-partcomp", "--cm", "line", "--vcs-cm-hier", "a.cfg+b.cfg"])
+            rcfg = SimpleNamespace(proj_dir=str(root), regression_dir=str(root), deferred_messages=[])
+            simulator = simmer.VcsSimulator(options, rcfg, simmer.jinja2_env)
+            simulator._vcs_tool_identity = "test compiler"
+            simulator.validate_resolved_options()
+            job = SimpleNamespace(name="tb",
+                                  job_dir=str(root / "vcomp"),
+                                  bench_dir=str(root),
+                                  tb_options={},
+                                  bazel_runfiles_main=str(root),
+                                  acquire_shared_runtime_lock=mock.Mock())
+            argv = shlex.split(simulator.generate_compile_options(job)["cov_opts"])
+            self.assertEqual("{}+{}".format(first, second), argv[argv.index("-cm_hier") + 1])
+            fingerprint_paths = simulator.get_compile_fingerprint_inputs(job)["extra_input_paths"]
+            self.assertIn(str(first), fingerprint_paths)
+            self.assertIn(str(second), fingerprint_paths)
+
+    def test_vcs_cm_hier_rejects_missing_plus_part(self):
+        with tempfile.TemporaryDirectory() as temporary_dir, contextlib.chdir(temporary_dir):
+            (Path(temporary_dir) / "a.cfg").write_text("+tree a\n", encoding="utf-8")
+            options = parse_args(
+                ["--simulator", "VCS", "--no-vcs-partcomp", "--cm", "line", "--vcs-cm-hier", "a.cfg+missing.cfg"])
+            rcfg = SimpleNamespace(proj_dir=temporary_dir, regression_dir=temporary_dir, deferred_messages=[])
+            simulator = simmer.VcsSimulator(options, rcfg, simmer.jinja2_env)
+            simulator._vcs_tool_identity = "test compiler"
+            with self.assertRaisesRegex(ValueError, "missing.cfg"):
+                simulator.validate_resolved_options()
+
     def test_xcelium_relative_coverage_config_uses_invocation_directory(self):
         self._check_relative_coverage_config("XRUN")
 

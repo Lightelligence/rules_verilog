@@ -1038,6 +1038,10 @@ Explicit CLI `--vcs-cm-hier` and `--covfile` paths are relative to the directory
 where simmer is invoked. They are resolved before compilation and fingerprinting;
 rule-provided coverage paths remain relative to the Bazel runfiles directory.
 
+`--vcs-cm-hier` also accepts several files joined with `+` (`a.cfg+b.cfg`), which VCS
+passes to a single `-cm_hier`. Each part is validated and made absolute separately. The
+`verilog_dv_tb` `vcs_cm_hier` attribute is a single label and is unchanged.
+
 VCS `--vcs-cm` writes one `.vdb` per vcomp and generates
 `<vcomp>_vcs_cov_merge.sh`. The same configured VCS runner is used for `urg`
 and Verdi. Individual simulation datasets have unique `-cm_name` directories
