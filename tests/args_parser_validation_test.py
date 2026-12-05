@@ -257,6 +257,15 @@ class ArgsParserValidationTest(unittest.TestCase):
             self.assertIn(switch, detail_options.vcs_explicit_switches)
         self.assert_parse_error(["--simulator", "VCS", "--force-list", "both"])
 
+    def test_vcs_gls_switch_is_tracked(self):
+        default_options = parse_args(["--simulator", "VCS"])
+        self.assertFalse(default_options.vcs_gls)
+        self.assertNotIn("--vcs-gls", default_options.vcs_explicit_switches)
+        options = parse_args(["--simulator", "VCS", "--vcs-gls"])
+        self.assertTrue(options.vcs_gls)
+        self.assertIn("--vcs-gls", options.vcs_explicit_switches)
+        self.assertIn("--vcs-gls", options.reproduce_args)
+
 
 if __name__ == "__main__":
     unittest.main()

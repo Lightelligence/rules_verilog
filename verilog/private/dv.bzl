@@ -847,45 +847,8 @@ verilog_dv_tb = rule(
                 "--vcs-debug-access switch overrides this attribute, and --waves/--gui require r or full."
             ),
         ),
-        "vcs_three_step": attr.bool(
-            default = False,
-            doc = (
-                "Use VCS three-step analysis/elaboration. Dependencies selected by vcs_vlogan_precompile_deps " +
-                "form one frozen vlogan -incr_vlogan group, and remaining filelists form one project group. " +
-                "When enabled, extra_compile_args must be empty; put analysis options in vcs_vlogan_args and " +
-                "elaboration options in vcs_elab_args."
-            ),
-        ),
-        "vcs_vlogan_args": attr.string_list(
-            doc = (
-                "Additional VCS analysis options used only by vlogan in vcs_three_step mode. Put preprocessor " +
-                "defines and other source-analysis options here, with one command-line argument per list item. " +
-                "Files referenced with $(location) must also be listed in extra_runfiles."
-            ),
-        ),
-        "vcs_vlogan_precompile_deps": attr.label_list(
-            providers = [VerilogInfo],
-            doc = (
-                "Dependencies whose transitive VCS filelists form one frozen vlogan -incr_vlogan analysis group. " +
-                "Each selected dependency must already be reachable through deps or shells. The remaining " +
-                "filelists form one project analysis group. Top-level .vh and .svh entries from frozen filelists " +
-                "are replayed before the project group. Other preprocessor macros do not cross analysis groups, " +
-                "so the boundary must be self-contained and downstream sources must import compiled packages " +
-                "instead of depending on nested macro or include-guard side effects from the frozen group."
-            ),
-        ),
-        "vcs_elab_args": attr.string_list(
-            doc = (
-                "Additional VCS elaboration options used only by vcs in vcs_three_step mode. Put -top, " +
-                "+optconfigfile, and other elaboration-only options here. Files referenced with $(location) must " +
-                "also be listed in extra_runfiles."
-            ),
-        ),
         "extra_compile_args": attr.string_list(
-            doc = (
-                "Additional flags to pass to the selected simulator compile/elaboration step. VCS three-step " +
-                "targets must instead split these options between vcs_vlogan_args and vcs_elab_args.\n"
-            ),
+            doc = "Additional flags to pass to the selected simulator compile/elaboration step.\n",
         ),
         "extra_runtime_args": attr.string_list(
             doc = "Additional flags to pass to selected simulator runs. These flags will not be provided to compilation.\n" +
@@ -929,14 +892,6 @@ verilog_dv_tb = rule(
             default = Label("@rules_verilog//vendors/synopsys:verilog_dv_tb_compile_args.f.template"),
             allow_single_file = True,
             doc = "Template to generate compilation arguments flist.",
-        ),
-        "_vlogan_args_template_vcs": attr.label(
-            default = Label("@rules_verilog//vendors/synopsys:verilog_dv_tb_vlogan_args.f.template"),
-            allow_single_file = True,
-        ),
-        "_elab_args_template_vcs": attr.label(
-            default = Label("@rules_verilog//vendors/synopsys:verilog_dv_tb_elab_args.f.template"),
-            allow_single_file = True,
         ),
         "_compile_input_digest": attr.label(
             default = Label("@rules_verilog//verilog/private:compile_input_digest"),

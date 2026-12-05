@@ -348,8 +348,7 @@ cells and packages.
 ### Two-step cache preparation and input processing
 
 The normal VCS flow continues to use one `vcs` build command with `-Mupdate`
-and the selected Partition Compile settings. These optimizations do not enable
-three-step analysis or split legacy macro compilation units.
+and the selected Partition Compile settings.
 
 - VCS cache preparation uses a single background control slot while simulations
   or another build are running. A cache hit bypasses the compiler without
@@ -373,92 +372,6 @@ Two-step source analysis remains a single compiler invocation. Fine-grained
 analysis groups and independent frozen analysis options require a different
 staging model and are not provided by these optimizations. Use stable
 `--dir-suffix` values when preserving separate coverage/debug build profiles.
-
-### VCS three-step incremental analysis
-
-Partition Compile reuses elaborated partitions, but the default VCS two-step
-flow still sends the complete source filelist through one compiler frontend
-when any real compile input changes. For a testbench dominated by frozen
-third-party VIP, enable the three-step flow on its `verilog_dv_tb` target:
-
-```python
-verilog_dv_tb(
-    name = "sys_tb",
-    simulator = "VCS",
-    deps = top_deps,
-    vcs_three_step = True,
-    vcs_vlogan_args = [
-        "+define+SVT_PCIE_ENABLE_GEN5",
-        "+define+SVT_ETHERNET",
-    ],
-    vcs_vlogan_precompile_deps = [
-        "@vip_vcs_svt_pkg//:pkg",
-    ],
-    vcs_elab_args = [
-        "-top",
-        "hdl_top",
-        "-top",
-        "hvl_top",
-        "+optconfigfile+$(location :vcs_partitions)",
-    ],
-    extra_runfiles = [":vcs_partitions"],
-)
-```
-
-This mode preserves every required VIP. It changes the compile staging:
-
-1. The transitive filelists selected by `vcs_vlogan_precompile_deps` are
-   analyzed together by one `vlogan -incr_vlogan` command.
-2. All remaining filelists are analyzed together by a second command. Keeping
-   each group intact preserves legacy preprocessor macros shared across
-   consecutive filelists. Top-level `.vh` and `.svh` entries from frozen
-   filelists are replayed immediately before this project group so generated
-   RTL wrapper macros remain available without modifying RTL sources.
-3. After a project-only source edit, the unchanged frozen group exits without
-   parsing its sources while the project group is reanalyzed.
-4. `vcs` elaborates the analyzed design using the existing Partition Compile
-   configuration and generates `simv`.
-
-Select only dependencies that are already reachable through the testbench
-`deps` or `shells`. Prefer a frozen vendor package target rather than a broad
-environment target that also owns frequently edited project sources.
-Other preprocessor macro state does not cross the two `vlogan` commands. The
-selected boundary must therefore be self-contained: downstream sources should
-`import` compiled packages and must not rely on nested include guards or other
-macros defined as side effects of compiling a frozen `.v` or `.sv` source. If
-the existing filelists depend on such global macro state, refactor that
-boundary before enabling this mode; grouping those filelists changes compile
-semantics.
-
-The persistent analysis library is `<tb>__VCS_VCOMP/vlogan_work`.
-GUI-specific UVM recorder defines use the sibling `vlogan_work_gui` so switching
-GUI mode does not invalidate the batch analysis database. `--waves` and `--gui`
-already compile under their own `<tb>__VCS_VCOMP_WAVES` and `<tb>__VCS_VCOMP_GUI`
-directories, so this split only matters when a GUI run is pointed back at the
-batch directory with a custom `--vcs-partcomp-dir`. Simmer ignores only
-volatile LSF host/job variables during VCS incremental-environment checks;
-tool, source, define and stable environment changes remain compile inputs.
-`--recompile` removes the analysis library along with the rest of the VCOMP
-directory.
-
-Analysis and elaboration options must be unambiguous in this flow:
-
-- put `+define`, `+incdir`, source-language and warning options in
-  `vcs_vlogan_args`, using one command-line argument per list item;
-- put `-top`, `+optconfigfile`, partition-related design selection and other
-  elaboration options in `vcs_elab_args`;
-- keep runtime plusargs in `extra_runtime_args`.
-
-`extra_compile_args`, simmer `--file`, and `verilog_config` are intentionally
-rejected for a three-step target until their mixed analysis/elaboration meaning
-is split explicitly. The default two-step flow remains unchanged for all
-existing targets.
-
-An exact automatic fingerprint hit still bypasses VCS entirely. The
-three-step benefit appears after a real project source change: simmer invokes
-the compile flow, unchanged VIP analysis commands exit quickly, and only the
-changed project libraries and dependent libraries are parsed before incremental
-elaboration.
 
 ### VCS Partition Compile
 
@@ -868,6 +781,38 @@ simmer -t 'sys_tb:smoke_test@1' --simulator VCS --force-list \
 # force_hier.cfg
 +tb.dut.u_pcie 1
 -tb.dut.u_pcie.u_dbg 0
+```
+
+### VCS gate-level simulation performance set
+
+`--vcs-gls` is a single switch for gate-level regression runs, both functional
+and SDF timing. It compiles with the VCS gate-level performance set:
+
+| Option | Effect |
+| --- | --- |
+| `-hsopt=gates` | Gate-level optimization for functional and SDF timing simulation |
+| `-fullopt` | Default O2 optimization level (VCS 2025.06 and later also accept O3) |
+| `-Xkeyopt=rtopt` | Enables runtime performance optimizations at compile time |
+
+VCS does not detect an SDF annotation by itself, and simmer does not model one;
+the switch is what selects the set. It applies the same options to a
+zero-delay gate-level run.
+
+VCS applies these optimizations only in optimized mode, so without an explicit
+`--vcs-debug-access` the switch resolves the compile level to `none`. `--waves`,
+`--gui`, and an explicit `--vcs-debug-access r` or `full` are rejected because
+debug access disables the optimizations.
+
+The switch never adds `+nospecify` or `+notimingcheck`. SDF path delays, timing
+checks, and the timing accuracy of the run are unchanged. A documented
+`-hsopt=gates` limitation is that line debug on combinational gates is not
+supported.
+
+The switch changes the compiled image, so it is part of the compile cache
+identity (`configuration.gls`); a `simv` built without it is not reused.
+
+```bash
+simmer -t 'gate_tb:sdf_smoke@5' --simulator VCS --vcs-gls
 ```
 
 ## Xcelium defaults

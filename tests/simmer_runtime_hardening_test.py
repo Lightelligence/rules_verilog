@@ -1783,18 +1783,10 @@ class VcsSimprofileAndFgpTest(unittest.TestCase):
                         "debug_mode": "default",
                         "xprop_cmd": "",
                         "cov_opts": "",
-                        "vcs_home": "/vcs",
-                        "vcs_analysis_work_dir": str(root / "work"),
-                        "vcs_setup_file": str(root / "synopsys_sim.setup"),
-                        "vcs_vlogan_args": str(root / "vlogan.f"),
-                        "vcs_vlogan_filelists": str(root / "flists.txt"),
-                        "vcs_incr_vlogan_ignore_env": "-vts_ignore_env=HOST",
-                        "vcs_elab_args": str(root / "elab.f"),
                     }
                     context.update(sim.get_compile_template_context(vcomp_job))
-                    for tpl_name in ("vcs_compile_template.sh.j2", "vcs_three_step_compile_template.sh.j2"):
-                        rendered = sim.env.get_template(tpl_name).render(**context)
-                        self.assertIn("-simprofile", rendered)
+                    rendered = sim.env.get_template("vcs_compile_template.sh.j2").render(**context)
+                    self.assertIn("-simprofile", rendered)
 
                     with mock.patch.object(sim, "get_tool_identity", return_value="vcs-test-id"):
                         manifest = sim._partcomp_manifest_identity(vcomp_job)
@@ -1832,18 +1824,10 @@ class VcsSimprofileAndFgpTest(unittest.TestCase):
                         "debug_mode": "default",
                         "xprop_cmd": "",
                         "cov_opts": "",
-                        "vcs_home": "/vcs",
-                        "vcs_analysis_work_dir": str(root / "work"),
-                        "vcs_setup_file": str(root / "synopsys_sim.setup"),
-                        "vcs_vlogan_args": str(root / "vlogan.f"),
-                        "vcs_vlogan_filelists": str(root / "flists.txt"),
-                        "vcs_incr_vlogan_ignore_env": "-vts_ignore_env=HOST",
-                        "vcs_elab_args": str(root / "elab.f"),
                     }
                     context.update(sim.get_compile_template_context(vcomp_job))
-                    for tpl_name in ("vcs_compile_template.sh.j2", "vcs_three_step_compile_template.sh.j2"):
-                        rendered = sim.env.get_template(tpl_name).render(**context)
-                        self.assertEqual(mode == "all", "-force_list" in rendered)
+                    rendered = sim.env.get_template("vcs_compile_template.sh.j2").render(**context)
+                    self.assertEqual(mode == "all", "-force_list" in rendered)
                     with mock.patch.object(sim, "get_tool_identity", return_value="vcs-test-id"):
                         manifest = sim._partcomp_manifest_identity(vcomp_job)
                     self.assertEqual(mode == "all", manifest["configuration"]["force_list"])
@@ -1880,6 +1864,55 @@ class VcsSimprofileAndFgpTest(unittest.TestCase):
                 self._validated(
                     ["--simulator", "VCS", "--force-list", "all", "--force-list-hier",
                      str(root / "missing.cfg")])
+
+    def test_vcs_gls_compile_flags_optimized_mode_and_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            vcomp_job = SimpleNamespace(
+                name="tb",
+                job_dir=str(root / "vcomp"),
+                tb_options={"vcs_debug_access": "full"},
+                compile_fingerprint={},
+            )
+            for enabled in (True, False):
+                with self.subTest(enabled=enabled):
+                    argv = ["--simulator", "VCS"] + (["--vcs-gls"] if enabled else [])
+                    sim = self._simulator(argv, root)
+                    self.assertEqual("none" if enabled else "full", sim.get_debug_access(vcomp_job))
+                    context = {
+                        "VCOMP_DIR": str(root / "vcomp"),
+                        "bazel_runfiles_main": str(root),
+                        "bazel_compile_args": str(root / "compile.f"),
+                        "options": sim.options,
+                        "partcomp_opts": "",
+                        "make_jobs_opts": "",
+                        "additional_defines": [],
+                        "debug_mode": "default",
+                        "xprop_cmd": "",
+                        "cov_opts": "",
+                    }
+                    context.update(sim.get_compile_template_context(vcomp_job))
+                    rendered = sim.env.get_template("vcs_compile_template.sh.j2").render(**context)
+                    self.assertEqual(enabled, "-hsopt=gates" in rendered)
+                    self.assertEqual(enabled, "-fullopt" in rendered)
+                    self.assertEqual(enabled, "-Xkeyopt=rtopt" in rendered)
+                    self.assertNotIn("+nospecify", rendered)
+                    self.assertNotIn("+notimingcheck", rendered)
+                    self.assertEqual(enabled, "-debug_access" not in rendered)
+                    with mock.patch.object(sim, "get_tool_identity", return_value="vcs-test-id"):
+                        manifest = sim._partcomp_manifest_identity(vcomp_job)
+                    self.assertEqual(enabled, manifest["configuration"]["gls"])
+
+            for argv in (
+                ["--simulator", "VCS", "--vcs-gls", "--waves"],
+                ["--simulator", "VCS", "--vcs-gls", "--gui"],
+                ["--simulator", "VCS", "--vcs-gls", "--vcs-debug-access", "r"],
+                ["--simulator", "VCS", "--vcs-gls", "--vcs-debug-access", "full"],
+            ):
+                with self.subTest(argv=argv):
+                    with self.assertRaises(ValueError):
+                        self._validated(argv)
+            self.assertTrue(self._validated(["--simulator", "VCS", "--vcs-gls"]).vcs_gls)
 
 
 if __name__ == "__main__":

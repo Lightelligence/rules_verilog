@@ -208,6 +208,7 @@ def parse_args(argv):
             '--vcs-coverage-incremental',
             '--vcs-profile',
             '--vcs-simprofile',
+            '--vcs-gls',
             '--force-list',
             '--force-list-hier',
             '--force-list-compress',

@@ -54,21 +54,6 @@ _CLOCK_SKEW_RE = re.compile(
 # result for both partcomp and csrc job counts (meaning "do not pass a flag"),
 # so it cannot double as "unresolved".
 _UNRESOLVED = object()
-_INCR_VLOGAN_IGNORED_ENVIRONMENT = (
-    "HOST",
-    "HOSTNAME",
-    "LSB_AFFINITY_HOSTFILE",
-    "LSB_BIND_CPU_LIST",
-    "LSB_DJOB_HOSTFILE",
-    "LSB_HOSTS",
-    "LSB_JOBFILENAME",
-    "LSB_JOBID",
-    "LSB_JOBINDEX",
-    "LSB_MCPU_HOSTS",
-    "LSB_QUEUE",
-    "LSB_SUB_HOST",
-    "LS_SUBCWD",
-)
 _VCS_COMPILER_VERSION_RE = re.compile(
     r"(?im)\bCompiler[ \t]+version[ \t]*(?:=|:)?[ \t]*(.+?)(?=[ \t]+Runtime[ \t]+version\b|[;\r\n]|$)")
 
@@ -135,8 +120,6 @@ class VcsSimulator(SimulatorInterface):
         return "vcs"
 
     def get_compile_template(self, vcomp_job):
-        if getattr(vcomp_job, "tb_options", {}).get("vcs_three_step", False):
-            return self.env.get_template('vcs_three_step_compile_template.sh.j2')
         return self.env.get_template('vcs_compile_template.sh.j2')
 
     def get_sim_template(self):
@@ -278,6 +261,8 @@ class VcsSimulator(SimulatorInterface):
 
     def get_debug_access(self, vcomp_job):
         """Resolve the compile debug-access level: CLI, then bench attribute, then full."""
+        if getattr(self.options, "vcs_gls", False) and self.options.vcs_debug_access is None:
+            return "none"
         level = self.options.vcs_debug_access or getattr(vcomp_job, "tb_options", {}).get("vcs_debug_access") or "full"
         if level not in _VCS_DEBUG_ACCESS_FLAGS:
             raise ValueError("Unsupported vcs_debug_access '{}'; expected one of {}.".format(
@@ -298,23 +283,6 @@ class VcsSimulator(SimulatorInterface):
             'vso_build_name': self.vso_workflow.build_name(vcomp_job) if self.options.vso else '',
             'vso_workdir': vso_workdir,
         }
-        if getattr(vcomp_job, "vcs_three_step", False):
-            context.update({
-                'vcs_home':
-                self.get_vcs_home(),
-                'vcs_analysis_work_dir':
-                self.get_analysis_work_dir(vcomp_job),
-                'vcs_elab_args':
-                vcomp_job.vcs_elab_args,
-                'vcs_incr_vlogan_ignore_env':
-                shlex.quote("-vts_ignore_env={}".format(",".join(_INCR_VLOGAN_IGNORED_ENVIRONMENT))),
-                'vcs_setup_file':
-                self.get_analysis_setup_file(vcomp_job),
-                'vcs_vlogan_args':
-                vcomp_job.vcs_vlogan_args,
-                'vcs_vlogan_filelists':
-                vcomp_job.vcs_vlogan_filelists,
-            })
         return context
 
     def get_compile_fingerprint_inputs(self, vcomp_job):
@@ -334,14 +302,6 @@ class VcsSimulator(SimulatorInterface):
                 if not os.path.isabs(hier_file) and runfiles_main:
                     hier_file = os.path.join(runfiles_main, hier_file)
                 inputs["extra_input_paths"].append(hier_file)
-        if getattr(vcomp_job, "vcs_three_step", False):
-            for path in (
-                    getattr(vcomp_job, "vcs_vlogan_args", None),
-                    getattr(vcomp_job, "vcs_vlogan_filelists", None),
-                    getattr(vcomp_job, "vcs_elab_args", None),
-            ):
-                if path:
-                    inputs["extra_input_paths"].append(path)
         xprop_config = getattr(vcomp_job, "vcs_xprop_config_path", None)
         if xprop_config:
             inputs["extra_input_paths"].append(xprop_config)
@@ -506,35 +466,6 @@ class VcsSimulator(SimulatorInterface):
 
     def get_bazel_runtime_args_file(self, bazel_runfiles_main, relpath, bazel_target):
         return os.path.join(bazel_runfiles_main, relpath, "{}_runtime_args.f".format(bazel_target))
-
-    def prepare_compile_job(self, vcomp_job):
-        vcomp_job.vcs_three_step = bool(vcomp_job.tb_options.get("vcs_three_step", False))
-        if not vcomp_job.vcs_three_step:
-            return
-        if self.options.compile_args_file:
-            raise ValueError(
-                "VCS three-step analysis does not accept --file because analysis and elaboration options are "
-                "separate. Put source-analysis options in vcs_vlogan_args and elaboration options in vcs_elab_args.")
-        for attribute, option_key in (
-            ("vcs_vlogan_args", "vcs_vlogan_args"),
-            ("vcs_vlogan_filelists", "vcs_vlogan_filelists"),
-            ("vcs_elab_args", "vcs_elab_args"),
-        ):
-            relative_path = vcomp_job.tb_options.get(option_key)
-            if not relative_path:
-                raise ValueError("VCS three-step testbench metadata is missing '{}'".format(option_key))
-            resolved_path = os.path.join(vcomp_job.bazel_runfiles_main, relative_path)
-            if not os.path.isfile(resolved_path):
-                raise FileNotFoundError("VCS three-step input is missing: {}".format(resolved_path))
-            setattr(vcomp_job, attribute, resolved_path)
-
-    def get_analysis_work_dir(self, vcomp_job):
-        dirname = "vlogan_work_gui" if self.options.gui else "vlogan_work"
-        return os.path.join(vcomp_job.job_dir, dirname)
-
-    def get_analysis_setup_file(self, vcomp_job):
-        dirname = "synopsys_sim_gui.setup" if self.options.gui else "synopsys_sim.setup"
-        return os.path.join(vcomp_job.job_dir, dirname)
 
     def _get_ico_artifact_dir(self):
         artifact_dir = os.path.join(self.rcfg.regression_dir, "ico_artifacts")
@@ -1529,7 +1460,6 @@ source annotation and hierarchy details.</p></html>
             },
             "configuration": {
                 "partcomp_mode": self.options.vcs_partcomp_mode,
-                "three_step": bool(getattr(vcomp_job, "vcs_three_step", False)),
                 "debug_mode": "gui" if self.options.gui else "waves" if self.options.waves is not None else "default",
                 "debug_access": self.get_debug_access(vcomp_job),
                 "coverage": self.options.cm,
@@ -1539,6 +1469,7 @@ source annotation and hierarchy details.</p></html>
                 "coverage_tgl": self.options.vcs_cm_tgl,
                 "fgp": self.is_fgp_enabled(),
                 "simprofile": bool(getattr(self.options, "vcs_simprofile", None)),
+                "gls": bool(getattr(self.options, "vcs_gls", False)),
                 # Only 'all' changes the compile command; 'external' is runtime-only.
                 "force_list": getattr(self.options, "force_list", None) == "all",
                 "smartlog": self.use_smartlog(),
@@ -1596,13 +1527,6 @@ source annotation and hierarchy details.</p></html>
                 "VCS --no-compile requires an existing elaborated executable at '{}'".format(simv_path))
         if self.options.cm:
             self._validate_coverage_model(getattr(vcomp_job, "cov_work_dir", None))
-        if getattr(vcomp_job, "vcs_three_step", False):
-            setup_path = self.get_analysis_setup_file(vcomp_job)
-            work_dir = self.get_analysis_work_dir(vcomp_job)
-            if not os.path.isfile(setup_path) or not os.path.isdir(work_dir):
-                raise FileNotFoundError(
-                    "VCS --no-compile requires the three-step analysis library and setup file at '{}' and '{}'".format(
-                        work_dir, setup_path))
 
     def record_compile_artifacts(self, vcomp_job):
         self.validate_reusable_compile_artifacts(vcomp_job)
@@ -1666,18 +1590,16 @@ source annotation and hierarchy details.</p></html>
         """Run each VCS simulation from its own test job directory."""
         return test_job.job_dir
 
+    def get_pre_sim_commands(self, test_job):
+        """No specific pre-simulation commands are needed for the one-step VCS flow."""
+        return []
+
     def get_force_list_path(self, test_job):
         """Return the per-simulation force report path written by runtime -force_list."""
         name = "force_list.log"
         if getattr(self.options, "force_list_compress", False):
             name += ".gz"
         return os.path.join(test_job.job_dir, name)
-
-    def get_pre_sim_commands(self, test_job):
-        if getattr(test_job.vcomper, "vcs_three_step", False):
-            setup_path = shlex.quote(self.get_analysis_setup_file(test_job.vcomper))
-            return ["export SYNOPSYS_SIM_SETUP={}".format(setup_path)]
-        return []
 
     def get_post_sim_commands(self, test_job):
         simprofile_mode = getattr(self.options, "vcs_simprofile", None)

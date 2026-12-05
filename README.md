@@ -262,22 +262,6 @@ fingerprint matches. Shared partition databases and the full compatibility
 guidance are documented in [VCS and Xcelium
 workflow](docs/simmer_vcs_xcelium.md#vcs-partition-compile).
 
-When a real project source edit still makes the VCS two-step frontend parse
-large frozen VIP filelists, opt the testbench into
-`verilog_dv_tb(vcs_three_step = True, ...)`. The three-step flow runs one
-`vlogan -incr_vlogan` command for the dependencies selected by
-`vcs_vlogan_precompile_deps` and another for the remaining project filelists.
-The frozen group can skip analysis after a project edit while preserving
-cross-file macro state inside each group. Before the project group, the flow
-replays top-level `.vh` and `.svh` entries from frozen filelists so generated
-RTL wrapper macros remain available without editing RTL sources. Other macro
-state does not cross the group boundary, so downstream sources must import
-compiled packages rather than depend on nested include-guard side effects from
-the frozen group. Analysis and elaboration arguments must be split between
-`vcs_vlogan_args` and `vcs_elab_args`; see the
-[three-step incremental analysis
-workflow](docs/simmer_vcs_xcelium.md#vcs-three-step-incremental-analysis).
-
 ### VCS runtime profiling and FGP
 
 Measure runtime bottlenecks before tuning with `--vcs-simprofile time` or
@@ -350,6 +334,25 @@ the named instance, and depth `0` covers all sub-instances. VCS needs
 `-debug_access` for this reporting, so `--vcs-debug-access none` is rejected.
 A report file is written per simulation run and is never shared between
 parallel tests.
+
+### VCS gate-level simulation performance set
+
+`--vcs-gls` compiles a gate-level regression with the VCS gate-level
+performance set: `-hsopt=gates`, `-fullopt`, and `-Xkeyopt=rtopt`. It applies to
+functional and SDF timing gate-level runs alike; SDF is detected by neither
+VCS nor simmer, so the switch is what selects the set. VCS applies those
+optimizations only in optimized mode, so the switch compiles without debug
+access when `--vcs-debug-access` is not given, and it is rejected with
+`--waves`, `--gui`, or an explicit `--vcs-debug-access r`/`full`.
+
+It never adds `+nospecify` or `+notimingcheck`, so SDF path delays and timing
+checks keep their accuracy. `-hsopt=gates` does not support line debug on
+combinational gates. The switch changes the compiled image, so it is part of
+the compile cache identity.
+
+```bash
+simmer -t 'gate_tb:sdf_smoke@5' --simulator VCS --vcs-gls
+```
 
 ### VCS ICO and VSO.ai
 

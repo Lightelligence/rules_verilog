@@ -158,6 +158,17 @@ def add_vcs_arguments(parser):
                             'profrpt -view time_all|mem_all into <job_dir>/profrpt_MODE after simulation. '
                             'Run time and memory profiling separately so results stay accurate.'))
     gvcs.add_argument(
+        '--vcs-gls',
+        default=False,
+        action='store_true',
+        help=('One-switch performance set for VCS gate-level simulation, for both functional and SDF timing runs: '
+              'compiles with -hsopt=gates, -fullopt, and -Xkeyopt=rtopt, and keeps VCS optimized mode by using '
+              'vcs_debug_access none when --vcs-debug-access is not given. It does not add +nospecify or '
+              '+notimingcheck, so SDF path delays and timing checks keep their accuracy when SDF is annotated. '
+              'It cannot be combined with --waves, --gui, or an explicit --vcs-debug-access r/full because debug '
+              'access disables the optimizations. The -hsopt=gates limitation is that line debug on combinational '
+              'gates is not supported.'))
+    gvcs.add_argument(
         '--force-list',
         dest='force_list',
         nargs='?',

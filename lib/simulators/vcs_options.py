@@ -91,6 +91,15 @@ def validate_vcs_runtime_options(options, parser):
                 parser.error("The specified VCS coverage hierarchy file does not exist: {}. "
                              "Stopping before Bazel starts.".format(hier_file))
         options.vcs_cm_hier = '+'.join(hier_files)
+    if getattr(options, 'vcs_gls', False):
+        if options.gui or options.waves is not None:
+            parser.error("--vcs-gls cannot be combined with --waves or --gui because waveform capture and the "
+                         "GUI need debug access, which disables the VCS optimizations this switch enables. "
+                         "Stopping before Bazel starts.")
+        if options.vcs_debug_access not in (None, 'none'):
+            parser.error("--vcs-gls requires VCS optimized mode; do not combine it with "
+                         "--vcs-debug-access {}. Use the default or 'none' for the SDF gate-level regression. "
+                         "Stopping before Bazel starts.".format(options.vcs_debug_access))
     force_list_mode = getattr(options, 'force_list', None)
     force_list_hier = getattr(options, 'force_list_hier', None)
     force_list_compress = getattr(options, 'force_list_compress', False)
