@@ -111,6 +111,9 @@ simmer -t 'sys_tb:*@10' --simulator VCS --simmer-profile --vcs-profile
 # Runtime time/memory profiling (run separately; writes profrpt_time / profrpt_mem)
 simmer -t 'sys_tb:smoke_test@1' --simulator VCS --vcs-simprofile time
 simmer -t 'sys_tb:smoke_test@1' --simulator VCS --vcs-simprofile mem
+# Time-ordered force/release/$deposit report (writes <job_dir>/force_list.log)
+simmer -t 'sys_tb:smoke_test@1' --simulator VCS --force-list
+simmer -t 'sys_tb:smoke_test@1' --simulator VCS --force-list external
 ```
 
 VCS Fine-Grained Parallelism (FGP):
@@ -823,6 +826,49 @@ Use `--wave-tcl <file>` for project-specific FSDB dump/probe commands. The
 timed enable/disable, flush and close ordering. A custom Tcl file owns scopes,
 depths, and timing; keep its output at
 `$::env(SIMRESULTS)/waves.fsdb`, the path opened by the generated `run_waves.sh`.
+
+### VCS force/release event report
+
+`--force-list` records every force, release and `$deposit` of a simulation in
+`<job_dir>/force_list.log`, ordered by simulation time. The report starts with a
+header section (ID, target, module, file, line) followed by an event list keyed
+by simulation time.
+
+- `all` (default when the mode is omitted) compiles with `-force_list` and also
+  passes `-force_list <file>` to `simv`. VCS then reports language-level
+  `force`/`release`/`$deposit` events and external UCLI/PLI/VHPI forces.
+- `external` passes the runtime option only, so only external forces are
+  recorded and no language force appears. A cached `simv` built without
+  `-force_list` is reused.
+
+VCS reports forces only for a design compiled with `-debug_access`, so
+`--force-list` is rejected with `--vcs-debug-access none`. The report is
+written per simulation run; parallel tests never share one file.
+
+`--force-list-hier <file>` limits the report to selected hierarchies through
+runtime `-force_list_hier`. Each file line is `+/-<instance> <depth>`: `+`
+includes the instance tree, `-` filters it out, depth `1` covers only the named
+instance, and depth `0` covers all sub-instances. The path is resolved from the
+invocation directory and must exist. The hierarchy file is a runtime input, so
+changing it does not invalidate a compiled `simv`.
+
+`--force-list-compress` passes `-force_list_compress`, which gzips the
+report in place; the artifact becomes `<job_dir>/force_list.log.gz`.
+
+```bash
+# Language + external events
+simmer -t 'sys_tb:smoke_test@1' --simulator VCS --force-list
+
+# Two selected hierarchies only, compressed report
+simmer -t 'sys_tb:smoke_test@1' --simulator VCS --force-list \
+  --force-list-hier force_hier.cfg --force-list-compress
+```
+
+```text
+# force_hier.cfg
++tb.dut.u_pcie 1
+-tb.dut.u_pcie.u_dbg 0
+```
 
 ## Xcelium defaults
 

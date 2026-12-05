@@ -1800,6 +1800,87 @@ class VcsSimprofileAndFgpTest(unittest.TestCase):
                         manifest = sim._partcomp_manifest_identity(vcomp_job)
                     self.assertTrue(manifest["configuration"]["simprofile"])
 
+    def test_force_list_compile_runtime_manifest_and_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            hier_file = root / "force_hier.cfg"
+            hier_file.write_text("+tb.dut.u_pcie 1\n-tb.dut.u_pcie.u_dbg 0\n", encoding="utf-8")
+            test_job = SimpleNamespace(name="smoke", target="//tb:smoke", iteration=1, job_dir=str(root / "run"))
+            for mode in ("all", "external"):
+                with self.subTest(mode=mode):
+                    sim = self._simulator(["--simulator", "VCS", "--force-list", mode], root)
+                    vcomp_job = SimpleNamespace(
+                        name="tb",
+                        job_dir=str(root / "vcomp"),
+                        tb_options={},
+                        compile_fingerprint={},
+                    )
+                    sim_tokens = shlex.split(sim.generate_sim_options(test_job, 11))
+                    self.assertIn("-force_list", sim_tokens)
+                    self.assertEqual(str(root / "run" / "force_list.log"),
+                                     sim_tokens[sim_tokens.index("-force_list") + 1])
+                    self.assertNotIn("-force_list_hier", sim_tokens)
+                    self.assertNotIn("-force_list_compress", sim_tokens)
+                    context = {
+                        "VCOMP_DIR": str(root / "vcomp"),
+                        "bazel_runfiles_main": str(root),
+                        "bazel_compile_args": str(root / "compile.f"),
+                        "options": sim.options,
+                        "partcomp_opts": "",
+                        "make_jobs_opts": "",
+                        "additional_defines": [],
+                        "debug_mode": "default",
+                        "xprop_cmd": "",
+                        "cov_opts": "",
+                        "vcs_home": "/vcs",
+                        "vcs_analysis_work_dir": str(root / "work"),
+                        "vcs_setup_file": str(root / "synopsys_sim.setup"),
+                        "vcs_vlogan_args": str(root / "vlogan.f"),
+                        "vcs_vlogan_filelists": str(root / "flists.txt"),
+                        "vcs_incr_vlogan_ignore_env": "-vts_ignore_env=HOST",
+                        "vcs_elab_args": str(root / "elab.f"),
+                    }
+                    context.update(sim.get_compile_template_context(vcomp_job))
+                    for tpl_name in ("vcs_compile_template.sh.j2", "vcs_three_step_compile_template.sh.j2"):
+                        rendered = sim.env.get_template(tpl_name).render(**context)
+                        self.assertEqual(mode == "all", "-force_list" in rendered)
+                    with mock.patch.object(sim, "get_tool_identity", return_value="vcs-test-id"):
+                        manifest = sim._partcomp_manifest_identity(vcomp_job)
+                    self.assertEqual(mode, manifest["configuration"]["force_list"])
+
+            detail_sim = self._simulator([
+                "--simulator",
+                "VCS",
+                "--force-list",
+                "all",
+                "--force-list-hier",
+                str(hier_file),
+                "--force-list-compress",
+            ], root)
+            detail_tokens = shlex.split(detail_sim.generate_sim_options(test_job, 11))
+            self.assertEqual(str(root / "run" / "force_list.log.gz"),
+                             detail_tokens[detail_tokens.index("-force_list") + 1])
+            self.assertEqual(str(hier_file), detail_tokens[detail_tokens.index("-force_list_hier") + 1])
+            self.assertIn("-force_list_compress", detail_tokens)
+
+    def test_force_list_rejects_orphan_details_missing_debug_access_and_bad_hierarchy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            hier_file = root / "force_hier.cfg"
+            hier_file.write_text("+tb.dut 1\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                self._validated(["--simulator", "VCS", "--force-list-hier", str(hier_file)])
+            with self.assertRaises(ValueError):
+                self._validated(["--simulator", "VCS", "--force-list-compress"])
+            with self.assertRaises(ValueError):
+                self._validated(["--simulator", "VCS", "--force-list", "--vcs-debug-access", "none"])
+            with self.assertRaises(ValueError):
+                self._validated(["--simulator", "VCS", "--force-list", "external", "--force-list-hier", str(hier_file)])
+            with self.assertRaises(ValueError):
+                self._validated(
+                    ["--simulator", "VCS", "--force-list", "all", "--force-list-hier",
+                     str(root / "missing.cfg")])
+
 
 if __name__ == "__main__":
     unittest.main()

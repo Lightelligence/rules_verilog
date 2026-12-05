@@ -232,6 +232,31 @@ class ArgsParserValidationTest(unittest.TestCase):
         self.assertEqual("auto", auto_options.fgp)
         self.assertIn("--fgp", auto_options.vcs_explicit_switches)
 
+    def test_force_list_switches_are_tracked(self):
+        default_options = parse_args(["--simulator", "VCS"])
+        self.assertIsNone(default_options.force_list)
+        self.assertFalse(default_options.force_list_compress)
+        self.assertNotIn("--force-list", default_options.vcs_explicit_switches)
+        options = parse_args(["--simulator", "VCS", "--force-list"])
+        self.assertEqual("all", options.force_list)
+        self.assertIn("--force-list", options.vcs_explicit_switches)
+        external_options = parse_args(["--simulator", "VCS", "--force-list", "external"])
+        self.assertEqual("external", external_options.force_list)
+        detail_options = parse_args([
+            "--simulator",
+            "VCS",
+            "--force-list",
+            "all",
+            "--force-list-hier",
+            "force_hier.cfg",
+            "--force-list-compress",
+        ])
+        self.assertEqual("force_hier.cfg", detail_options.force_list_hier)
+        self.assertTrue(detail_options.force_list_compress)
+        for switch in ("--force-list", "--force-list-hier", "--force-list-compress"):
+            self.assertIn(switch, detail_options.vcs_explicit_switches)
+        self.assert_parse_error(["--simulator", "VCS", "--force-list", "both"])
+
 
 if __name__ == "__main__":
     unittest.main()

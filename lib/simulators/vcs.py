@@ -833,6 +833,14 @@ class VcsSimulator(SimulatorInterface):
         simprofile_mode = getattr(self.options, "vcs_simprofile", None)
         if simprofile_mode:
             sim_args.extend(["-simprofile", simprofile_mode])
+        force_list_mode = getattr(self.options, "force_list", None)
+        if force_list_mode:
+            sim_args.extend(["-force_list", self.get_force_list_path(test_job)])
+            force_list_hier = getattr(self.options, "force_list_hier", None)
+            if force_list_hier:
+                sim_args.extend(["-force_list_hier", force_list_hier])
+            if getattr(self.options, "force_list_compress", False):
+                sim_args.append("-force_list_compress")
         if self.options.vcs_xprop_banner:
             sim_args.append("-xprop=banner")
         if self.options.vcs_xprop_report:
@@ -1531,6 +1539,7 @@ source annotation and hierarchy details.</p></html>
                 "coverage_tgl": self.options.vcs_cm_tgl,
                 "fgp": self.is_fgp_enabled(),
                 "simprofile": bool(getattr(self.options, "vcs_simprofile", None)),
+                "force_list": getattr(self.options, "force_list", None),
                 "smartlog": self.use_smartlog(),
                 "xprop": self.options.xprop if self.options.xprop_was_explicit else None,
                 "xprop_flowctrl": self.options.vcs_xprop_flowctrl,
@@ -1655,6 +1664,13 @@ source annotation and hierarchy details.</p></html>
     def get_sim_working_dir(self, test_job):
         """Run each VCS simulation from its own test job directory."""
         return test_job.job_dir
+
+    def get_force_list_path(self, test_job):
+        """Return the per-simulation force report path written by runtime -force_list."""
+        name = "force_list.log"
+        if getattr(self.options, "force_list_compress", False):
+            name += ".gz"
+        return os.path.join(test_job.job_dir, name)
 
     def get_pre_sim_commands(self, test_job):
         if getattr(test_job.vcomper, "vcs_three_step", False):

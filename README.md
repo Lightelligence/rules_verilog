@@ -322,6 +322,35 @@ simmer -t 'sys_tb:long_test@1' --simulator VCS --fgp 4 --waves hdl_top.dut \
 `--fgp` cannot be combined with `--gui` because `--gui` enables
 `-debug_access+all+reverse`.
 
+### VCS force event report
+
+A design that is forced during simulation can be audited from a time-ordered
+report instead of attached debug sessions. `--force-list` writes
+`<job_dir>/force_list.log`; `all` (the default) compiles with `-force_list` and
+also runs `simv -force_list <file>`, so language `force`/`release`/`$deposit`
+events and external UCLI/PLI/VHPI forces are both reported. `external` passes
+the runtime option only and therefore reports external forces without language
+events:
+
+```bash
+# Language + external force/release/$deposit events, ordered by simulation time
+simmer -t 'sys_tb:smoke_test@1' --simulator VCS --force-list
+
+# External forces only (no compile-time -force_list, so a cached simv is reused)
+simmer -t 'sys_tb:smoke_test@1' --simulator VCS --force-list external
+
+# Limit the report to selected hierarchies and compress it (<job_dir>/force_list.log.gz)
+simmer -t 'sys_tb:smoke_test@1' --simulator VCS --force-list \
+  --force-list-hier force_hier.cfg --force-list-compress
+```
+
+The `--force-list-hier` file uses one `+/-<instance> <depth>` statement per
+line: `+` includes an instance tree, `-` filters it out, depth `1` covers only
+the named instance, and depth `0` covers all sub-instances. VCS needs
+`-debug_access` for this reporting, so `--vcs-debug-access none` is rejected.
+A report file is written per simulation run and is never shared between
+parallel tests.
+
 ### VCS ICO and VSO.ai
 
 ICO, VSO.ai CSO and VSO.ai Coverage Directed Solver are separate opt-in flows:

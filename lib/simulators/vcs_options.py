@@ -91,6 +91,25 @@ def validate_vcs_runtime_options(options, parser):
                 parser.error("The specified VCS coverage hierarchy file does not exist: {}. "
                              "Stopping before Bazel starts.".format(hier_file))
         options.vcs_cm_hier = '+'.join(hier_files)
+    force_list_mode = getattr(options, 'force_list', None)
+    force_list_hier = getattr(options, 'force_list_hier', None)
+    force_list_compress = getattr(options, 'force_list_compress', False)
+    if any([force_list_hier is not None, force_list_compress]) and force_list_mode is None:
+        parser.error("VCS force list detail switches require '--force-list'. "
+                     "Stopping before Bazel starts.")
+    if force_list_mode and options.vcs_debug_access == 'none':
+        parser.error("--force-list requires VCS debug access because VCS reports forces only for a design "
+                     "compiled with -debug_access; --vcs-debug-access none compiles without it. Use r or full. "
+                     "Stopping before Bazel starts.")
+    if force_list_hier is not None:
+        if force_list_mode != 'all':
+            parser.error("--force-list-hier requires '--force-list all' because VCS records language "
+                         "forces only when the design is compiled with -force_list. Stopping before Bazel starts.")
+        # CLI paths belong to the invocation directory, unlike Bazel metadata.
+        options.force_list_hier = os.path.abspath(force_list_hier)
+        if not os.path.isfile(options.force_list_hier):
+            parser.error("The specified VCS force list hierarchy file does not exist: {}. "
+                         "Stopping before Bazel starts.".format(options.force_list_hier))
     if not options.xprop and any([
             options.vcs_xprop_flowctrl,
             options.vcs_xprop_mmsopt,

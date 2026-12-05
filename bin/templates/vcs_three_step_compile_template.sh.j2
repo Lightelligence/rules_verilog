@@ -134,6 +134,9 @@ run_vlogan_group \
   {% if options.vcs_simprofile|default(none) -%}
     -simprofile \
   {% endif -%}
+  {% if options.force_list|default(none) == 'all' -%}
+    -force_list \
+  {% endif -%}
   {% if partcomp_opts -%}
     {{ partcomp_opts }} \
   {% endif -%}
