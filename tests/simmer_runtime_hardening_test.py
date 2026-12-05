@@ -1846,7 +1846,7 @@ class VcsSimprofileAndFgpTest(unittest.TestCase):
                         self.assertEqual(mode == "all", "-force_list" in rendered)
                     with mock.patch.object(sim, "get_tool_identity", return_value="vcs-test-id"):
                         manifest = sim._partcomp_manifest_identity(vcomp_job)
-                    self.assertEqual(mode, manifest["configuration"]["force_list"])
+                    self.assertEqual(mode == "all", manifest["configuration"]["force_list"])
 
             detail_sim = self._simulator([
                 "--simulator",

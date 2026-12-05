@@ -89,39 +89,6 @@ def add_debug_arguments(parser):
                        metavar='TOP',
                        help=('Set the default HDL scope used when --waves has no explicit scope '
                              '(default: hdl_top). Use the complete scope for the selected waveform format.'))
-    debug_group.add_argument(
-        '--force-list',
-        dest='force_list',
-        nargs='?',
-        const='all',
-        choices=['all', 'external'],
-        default=None,
-        metavar='MODE',
-        help=('VCS only. Record every force, release, and $deposit of a simulation in <job_dir>/force_list.log, '
-              'ordered by simulation time. all (default when MODE is omitted) compiles with -force_list and also '
-              'passes -force_list <file> to simv, so language-level forces and external UCLI/PLI/VHPI forces are '
-              'reported. external passes the runtime option only, which reports external forces but no language '
-              'forces. Reporting needs VCS debug access, so it cannot be combined with --vcs-debug-access none.'))
-    add_child_argument(debug_group,
-                       '--force-list-hier',
-                       parent='--force-list',
-                       type=str,
-                       default=None,
-                       metavar='FILE',
-                       help=('VCS only. Limit the report to selected hierarchies with runtime -force_list_hier FILE. '
-                             'Each line is "+/-<instance> <depth>": +<instance> includes that instance tree, '
-                             '-<instance> filters it out, depth 1 covers only the named instance, and depth 0 '
-                             'covers all sub-instances. Requires --force-list all because VCS records language '
-                             'forces only for a compile-time -force_list. The path is resolved here and must '
-                             'exist before Bazel starts.'))
-    add_child_argument(debug_group,
-                       '--force-list-compress',
-                       parent='--force-list',
-                       default=False,
-                       action='store_true',
-                       help=('VCS only. Compress the report with runtime -force_list_compress. The artifact keeps '
-                             'its name and gains a .gz suffix (<job_dir>/force_list.log.gz). Requires '
-                             '--force-list.'))
     debug_group.add_argument('--verbosity',
                              type=str,
                              default=None,

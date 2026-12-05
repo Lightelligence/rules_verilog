@@ -1539,7 +1539,8 @@ source annotation and hierarchy details.</p></html>
                 "coverage_tgl": self.options.vcs_cm_tgl,
                 "fgp": self.is_fgp_enabled(),
                 "simprofile": bool(getattr(self.options, "vcs_simprofile", None)),
-                "force_list": getattr(self.options, "force_list", None),
+                # Only 'all' changes the compile command; 'external' is runtime-only.
+                "force_list": getattr(self.options, "force_list", None) == "all",
                 "smartlog": self.use_smartlog(),
                 "xprop": self.options.xprop if self.options.xprop_was_explicit else None,
                 "xprop_flowctrl": self.options.vcs_xprop_flowctrl,
