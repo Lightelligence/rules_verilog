@@ -162,7 +162,8 @@ def add_vcs_arguments(parser):
         default=False,
         action='store_true',
         help=('One-switch performance set for VCS gate-level simulation, for both functional and SDF timing runs: '
-              'compiles with -hsopt=gates, -fullopt, and -Xkeyopt=rtopt, and keeps VCS optimized mode by using '
+              'compiles with -hsopt=gates -hsopt=elabpart -hsopt=hsimsdfic -Xkeyopt=mvu -fullopt, and keeps VCS '
+              'optimized mode by using '
               'vcs_debug_access none when --vcs-debug-access is not given. It does not add +nospecify or '
               '+notimingcheck, so SDF path delays and timing checks keep their accuracy when SDF is annotated. '
               'It cannot be combined with --waves, --gui, or an explicit --vcs-debug-access r/full because debug '

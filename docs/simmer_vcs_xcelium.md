@@ -791,8 +791,20 @@ and SDF timing. It compiles with the VCS gate-level performance set:
 | Option | Effect |
 | --- | --- |
 | `-hsopt=gates` | Gate-level optimization for functional and SDF timing simulation |
-| `-fullopt` | Default O2 optimization level (VCS 2025.06 and later also accept O3) |
-| `-Xkeyopt=rtopt` | Enables runtime performance optimizations at compile time |
+| `-hsopt=elabpart` | Partition the elaboration module when it exceeds the 32-bit node/gate limit under `-hsopt=gates` |
+| `-hsopt=hsimsdfic` | Manual partitions for designs with SDF interconnect delays across partitions |
+| `-Xkeyopt=mvu` | Enables UVM runtime performance optimizations at compile time |
+| `-fullopt` | Default O2 optimization level (VCS 2025.06 and later also accept O3); already covers the runtime optimizations `-Xkeyopt=rtopt` names, so that switch is not passed |
+
+`-partcomp`, `-fastpartcomp=j<N>`, and `-j<N>` are not part of this fixed set.
+They follow the allocated CPU count through Partition Compile and the csrc job
+count, which size their parallelism from the same LSF/Slurm allocation.
+
+`-hsopt=hsimsdfic` is the one switch in the set that VCS documents only under
+its partition-compile options: it adds support for manual partitions when SDF
+interconnect delays cross a partition boundary. It is passed unconditionally
+because only `--vcs-gls` reaches this set and gate-level runs are where SDF
+interconnect delays occur; a run without partition compile leaves it inert.
 
 VCS does not detect an SDF annotation by itself, and simmer does not model one;
 the switch is what selects the set. It applies the same options to a

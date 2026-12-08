@@ -1469,7 +1469,11 @@ source annotation and hierarchy details.</p></html>
                 "coverage_tgl": self.options.vcs_cm_tgl,
                 "fgp": self.is_fgp_enabled(),
                 "simprofile": bool(getattr(self.options, "vcs_simprofile", None)),
-                "gls": bool(getattr(self.options, "vcs_gls", False)),
+                # Versioned, not boolean: the GLS option set is rendered from the
+                # compile template rather than from the compile args file, so a
+                # change to that set has to move the identity by itself or a
+                # partition library built with the old set stays valid.
+                "gls": "set2" if getattr(self.options, "vcs_gls", False) else False,
                 # Only 'all' changes the compile command; 'external' is runtime-only.
                 "force_list": getattr(self.options, "force_list", None) == "all",
                 "smartlog": self.use_smartlog(),

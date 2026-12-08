@@ -1894,14 +1894,24 @@ class VcsSimprofileAndFgpTest(unittest.TestCase):
                     context.update(sim.get_compile_template_context(vcomp_job))
                     rendered = sim.env.get_template("vcs_compile_template.sh.j2").render(**context)
                     self.assertEqual(enabled, "-hsopt=gates" in rendered)
+                    self.assertEqual(enabled, "-hsopt=elabpart" in rendered)
+                    self.assertEqual(enabled, "-hsopt=hsimsdfic" in rendered)
+                    self.assertEqual(enabled, "-Xkeyopt=mvu" in rendered)
                     self.assertEqual(enabled, "-fullopt" in rendered)
-                    self.assertEqual(enabled, "-Xkeyopt=rtopt" in rendered)
+                    # -fullopt already applies the runtime optimizations that
+                    # -Xkeyopt=rtopt names, so passing it only earns a
+                    # RTOPT_IGNORE warning. -partcomp/-fastpartcomp=jN/-jN come
+                    # from partcomp_opts and make_jobs_opts, which follow the
+                    # allocation; keep them out of the fixed GLS set.
+                    self.assertNotIn("-Xkeyopt=rtopt", rendered)
+                    self.assertNotIn("-partcomp", rendered)
+                    self.assertNotIn("-fastpartcomp", rendered)
                     self.assertNotIn("+nospecify", rendered)
                     self.assertNotIn("+notimingcheck", rendered)
                     self.assertEqual(enabled, "-debug_access" not in rendered)
                     with mock.patch.object(sim, "get_tool_identity", return_value="vcs-test-id"):
                         manifest = sim._partcomp_manifest_identity(vcomp_job)
-                    self.assertEqual(enabled, manifest["configuration"]["gls"])
+                    self.assertEqual("set2" if enabled else False, manifest["configuration"]["gls"])
 
             for argv in (
                 ["--simulator", "VCS", "--vcs-gls", "--waves"],

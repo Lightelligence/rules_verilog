@@ -338,7 +338,8 @@ parallel tests.
 ### VCS gate-level simulation performance set
 
 `--vcs-gls` compiles a gate-level regression with the VCS gate-level
-performance set: `-hsopt=gates`, `-fullopt`, and `-Xkeyopt=rtopt`. It applies to
+performance set: `-hsopt=gates`, `-hsopt=elabpart`, `-hsopt=hsimsdfic`,
+`-Xkeyopt=mvu`, and `-fullopt`. It applies to
 functional and SDF timing gate-level runs alike; SDF is detected by neither
 VCS nor simmer, so the switch is what selects the set. VCS applies those
 optimizations only in optimized mode, so the switch compiles without debug
