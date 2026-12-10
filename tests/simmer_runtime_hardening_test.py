@@ -427,6 +427,41 @@ class SimmerRuntimeHardeningTest(unittest.TestCase):
     def test_vcs_relative_coverage_config_uses_invocation_directory(self):
         self._check_relative_coverage_config("VCS")
 
+    def test_vcs_cm_hier_accepts_plus_joined_files(self):
+        with tempfile.TemporaryDirectory() as temporary_dir, contextlib.chdir(temporary_dir):
+            root = Path(temporary_dir)
+            first, second = root / "a.cfg", root / "b.cfg"
+            first.write_text("+tree a\n", encoding="utf-8")
+            second.write_text("+tree b\n", encoding="utf-8")
+            options = parse_args(
+                ["--simulator", "VCS", "--no-vcs-partcomp", "--cm", "line", "--vcs-cm-hier", "a.cfg+b.cfg"])
+            rcfg = SimpleNamespace(proj_dir=str(root), regression_dir=str(root), deferred_messages=[])
+            simulator = simmer.VcsSimulator(options, rcfg, simmer.jinja2_env)
+            simulator._vcs_tool_identity = "test compiler"
+            simulator.validate_resolved_options()
+            job = SimpleNamespace(name="tb",
+                                  job_dir=str(root / "vcomp"),
+                                  bench_dir=str(root),
+                                  tb_options={},
+                                  bazel_runfiles_main=str(root),
+                                  acquire_shared_runtime_lock=mock.Mock())
+            argv = shlex.split(simulator.generate_compile_options(job)["cov_opts"])
+            self.assertEqual("{}+{}".format(first, second), argv[argv.index("-cm_hier") + 1])
+            fingerprint_paths = simulator.get_compile_fingerprint_inputs(job)["extra_input_paths"]
+            self.assertIn(str(first), fingerprint_paths)
+            self.assertIn(str(second), fingerprint_paths)
+
+    def test_vcs_cm_hier_rejects_missing_plus_part(self):
+        with tempfile.TemporaryDirectory() as temporary_dir, contextlib.chdir(temporary_dir):
+            (Path(temporary_dir) / "a.cfg").write_text("+tree a\n", encoding="utf-8")
+            options = parse_args(
+                ["--simulator", "VCS", "--no-vcs-partcomp", "--cm", "line", "--vcs-cm-hier", "a.cfg+missing.cfg"])
+            rcfg = SimpleNamespace(proj_dir=temporary_dir, regression_dir=temporary_dir, deferred_messages=[])
+            simulator = simmer.VcsSimulator(options, rcfg, simmer.jinja2_env)
+            simulator._vcs_tool_identity = "test compiler"
+            with self.assertRaisesRegex(ValueError, "missing.cfg"):
+                simulator.validate_resolved_options()
+
     def test_xcelium_relative_coverage_config_uses_invocation_directory(self):
         self._check_relative_coverage_config("XRUN")
 
@@ -1748,22 +1783,146 @@ class VcsSimprofileAndFgpTest(unittest.TestCase):
                         "debug_mode": "default",
                         "xprop_cmd": "",
                         "cov_opts": "",
-                        "vcs_home": "/vcs",
-                        "vcs_analysis_work_dir": str(root / "work"),
-                        "vcs_setup_file": str(root / "synopsys_sim.setup"),
-                        "vcs_vlogan_args": str(root / "vlogan.f"),
-                        "vcs_vlogan_filelists": str(root / "flists.txt"),
-                        "vcs_incr_vlogan_ignore_env": "-vts_ignore_env=HOST",
-                        "vcs_elab_args": str(root / "elab.f"),
                     }
                     context.update(sim.get_compile_template_context(vcomp_job))
-                    for tpl_name in ("vcs_compile_template.sh.j2", "vcs_three_step_compile_template.sh.j2"):
-                        rendered = sim.env.get_template(tpl_name).render(**context)
-                        self.assertIn("-simprofile", rendered)
+                    rendered = sim.env.get_template("vcs_compile_template.sh.j2").render(**context)
+                    self.assertIn("-simprofile", rendered)
 
                     with mock.patch.object(sim, "get_tool_identity", return_value="vcs-test-id"):
                         manifest = sim._partcomp_manifest_identity(vcomp_job)
                     self.assertTrue(manifest["configuration"]["simprofile"])
+
+    def test_force_list_compile_runtime_manifest_and_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            hier_file = root / "force_hier.cfg"
+            hier_file.write_text("+tb.dut.u_pcie 1\n-tb.dut.u_pcie.u_dbg 0\n", encoding="utf-8")
+            test_job = SimpleNamespace(name="smoke", target="//tb:smoke", iteration=1, job_dir=str(root / "run"))
+            for mode in ("all", "external"):
+                with self.subTest(mode=mode):
+                    sim = self._simulator(["--simulator", "VCS", "--force-list", mode], root)
+                    vcomp_job = SimpleNamespace(
+                        name="tb",
+                        job_dir=str(root / "vcomp"),
+                        tb_options={},
+                        compile_fingerprint={},
+                    )
+                    sim_tokens = shlex.split(sim.generate_sim_options(test_job, 11))
+                    self.assertIn("-force_list", sim_tokens)
+                    self.assertEqual(str(root / "run" / "force_list.log"),
+                                     sim_tokens[sim_tokens.index("-force_list") + 1])
+                    self.assertNotIn("-force_list_hier", sim_tokens)
+                    self.assertNotIn("-force_list_compress", sim_tokens)
+                    context = {
+                        "VCOMP_DIR": str(root / "vcomp"),
+                        "bazel_runfiles_main": str(root),
+                        "bazel_compile_args": str(root / "compile.f"),
+                        "options": sim.options,
+                        "partcomp_opts": "",
+                        "make_jobs_opts": "",
+                        "additional_defines": [],
+                        "debug_mode": "default",
+                        "xprop_cmd": "",
+                        "cov_opts": "",
+                    }
+                    context.update(sim.get_compile_template_context(vcomp_job))
+                    rendered = sim.env.get_template("vcs_compile_template.sh.j2").render(**context)
+                    self.assertEqual(mode == "all", "-force_list" in rendered)
+                    with mock.patch.object(sim, "get_tool_identity", return_value="vcs-test-id"):
+                        manifest = sim._partcomp_manifest_identity(vcomp_job)
+                    self.assertEqual(mode == "all", manifest["configuration"]["force_list"])
+
+            detail_sim = self._simulator([
+                "--simulator",
+                "VCS",
+                "--force-list",
+                "all",
+                "--force-list-hier",
+                str(hier_file),
+                "--force-list-compress",
+            ], root)
+            detail_tokens = shlex.split(detail_sim.generate_sim_options(test_job, 11))
+            self.assertEqual(str(root / "run" / "force_list.log.gz"),
+                             detail_tokens[detail_tokens.index("-force_list") + 1])
+            self.assertEqual(str(hier_file), detail_tokens[detail_tokens.index("-force_list_hier") + 1])
+            self.assertIn("-force_list_compress", detail_tokens)
+
+    def test_force_list_rejects_orphan_details_missing_debug_access_and_bad_hierarchy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            hier_file = root / "force_hier.cfg"
+            hier_file.write_text("+tb.dut 1\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                self._validated(["--simulator", "VCS", "--force-list-hier", str(hier_file)])
+            with self.assertRaises(ValueError):
+                self._validated(["--simulator", "VCS", "--force-list-compress"])
+            with self.assertRaises(ValueError):
+                self._validated(["--simulator", "VCS", "--force-list", "--vcs-debug-access", "none"])
+            with self.assertRaises(ValueError):
+                self._validated(["--simulator", "VCS", "--force-list", "external", "--force-list-hier", str(hier_file)])
+            with self.assertRaises(ValueError):
+                self._validated(
+                    ["--simulator", "VCS", "--force-list", "all", "--force-list-hier",
+                     str(root / "missing.cfg")])
+
+    def test_vcs_gls_compile_flags_optimized_mode_and_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            vcomp_job = SimpleNamespace(
+                name="tb",
+                job_dir=str(root / "vcomp"),
+                tb_options={"vcs_debug_access": "full"},
+                compile_fingerprint={},
+            )
+            for enabled in (True, False):
+                with self.subTest(enabled=enabled):
+                    argv = ["--simulator", "VCS"] + (["--vcs-gls"] if enabled else [])
+                    sim = self._simulator(argv, root)
+                    self.assertEqual("none" if enabled else "full", sim.get_debug_access(vcomp_job))
+                    context = {
+                        "VCOMP_DIR": str(root / "vcomp"),
+                        "bazel_runfiles_main": str(root),
+                        "bazel_compile_args": str(root / "compile.f"),
+                        "options": sim.options,
+                        "partcomp_opts": "",
+                        "make_jobs_opts": "",
+                        "additional_defines": [],
+                        "debug_mode": "default",
+                        "xprop_cmd": "",
+                        "cov_opts": "",
+                    }
+                    context.update(sim.get_compile_template_context(vcomp_job))
+                    rendered = sim.env.get_template("vcs_compile_template.sh.j2").render(**context)
+                    self.assertEqual(enabled, "-hsopt=gates" in rendered)
+                    self.assertEqual(enabled, "-hsopt=elabpart" in rendered)
+                    self.assertEqual(enabled, "-hsopt=hsimsdfic" in rendered)
+                    self.assertEqual(enabled, "-Xkeyopt=mvu" in rendered)
+                    self.assertEqual(enabled, "-fullopt" in rendered)
+                    # -fullopt already applies the runtime optimizations that
+                    # -Xkeyopt=rtopt names, so passing it only earns a
+                    # RTOPT_IGNORE warning. -partcomp/-fastpartcomp=jN/-jN come
+                    # from partcomp_opts and make_jobs_opts, which follow the
+                    # allocation; keep them out of the fixed GLS set.
+                    self.assertNotIn("-Xkeyopt=rtopt", rendered)
+                    self.assertNotIn("-partcomp", rendered)
+                    self.assertNotIn("-fastpartcomp", rendered)
+                    self.assertNotIn("+nospecify", rendered)
+                    self.assertNotIn("+notimingcheck", rendered)
+                    self.assertEqual(enabled, "-debug_access" not in rendered)
+                    with mock.patch.object(sim, "get_tool_identity", return_value="vcs-test-id"):
+                        manifest = sim._partcomp_manifest_identity(vcomp_job)
+                    self.assertEqual("set2" if enabled else False, manifest["configuration"]["gls"])
+
+            for argv in (
+                ["--simulator", "VCS", "--vcs-gls", "--waves"],
+                ["--simulator", "VCS", "--vcs-gls", "--gui"],
+                ["--simulator", "VCS", "--vcs-gls", "--vcs-debug-access", "r"],
+                ["--simulator", "VCS", "--vcs-gls", "--vcs-debug-access", "full"],
+            ):
+                with self.subTest(argv=argv):
+                    with self.assertRaises(ValueError):
+                        self._validated(argv)
+            self.assertTrue(self._validated(["--simulator", "VCS", "--vcs-gls"]).vcs_gls)
 
 
 if __name__ == "__main__":

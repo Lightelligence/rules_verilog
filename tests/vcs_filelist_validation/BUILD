@@ -313,23 +313,6 @@ verilog_dv_tb(
 )
 
 verilog_dv_tb(
-    name = "dv_tb_vcs_three_step",
-    extra_runfiles = [":vcs_partitions"],
-    simulator = "VCS",
-    vcs_elab_args = [
-        "-top",
-        "unit_test_top",
-        "+optconfigfile+$(location :vcs_partitions)",
-    ],
-    vcs_three_step = True,
-    vcs_vlogan_args = [
-        "+define+THREE_STEP_ANALYSIS",
-    ],
-    vcs_vlogan_precompile_deps = ["@filelist_external_fixture//:external_rtl"],
-    deps = [":unit_test_top"],
-)
-
-verilog_dv_tb(
     name = "dv_tb_xrun_ccf",
     ccf = ["coverage.ccf"],
     msie_incremental_deps = ["@filelist_external_fixture//:external_rtl"],
@@ -509,7 +492,6 @@ py_test(
         ":dv_tb_vcs_runtime_only_runfile_tb_options.py",
         ":dv_tb_vcs_shell",
         ":dv_tb_vcs_tb_options.py",
-        ":dv_tb_vcs_three_step",
         ":dv_tb_xrun_ccf",
         ":dv_tb_xrun_ccf_compile_args.f",
         ":dv_tb_xrun_ccf_tb_options.py",
@@ -558,7 +540,6 @@ py_test(
         "//bin:templates/sim_template.sh.j2",
         "//bin:templates/vcs_compile_template.sh.j2",
         "//bin:templates/vcs_cov_merge_template.sh.j2",
-        "//bin:templates/vcs_three_step_compile_template.sh.j2",
         "//bin:templates/vcs_wave_cmd_template.tcl.j2",
         "//bin:templates/vcs_wave_driver.tcl.j2",
         "//bin:templates/xrun_compile_template.sh.j2",

@@ -82,10 +82,43 @@ def validate_vcs_runtime_options(options, parser):
             parser.error("--vcs-cm-tgl requires toggle coverage. Stopping before Bazel starts.")
     if options.vcs_cm_hier is not None:
         # CLI paths belong to the invocation directory, unlike Bazel metadata.
-        options.vcs_cm_hier = os.path.abspath(options.vcs_cm_hier)
-        if not os.path.isfile(options.vcs_cm_hier):
-            parser.error("The specified VCS coverage hierarchy file does not exist: {}. "
-                         "Stopping before Bazel starts.".format(options.vcs_cm_hier))
+        # VCS accepts several files in one -cm_hier joined with '+'.
+        hier_files = [os.path.abspath(part) for part in options.vcs_cm_hier.split('+') if part]
+        if not hier_files:
+            parser.error("--vcs-cm-hier needs at least one file. Stopping before Bazel starts.")
+        for hier_file in hier_files:
+            if not os.path.isfile(hier_file):
+                parser.error("The specified VCS coverage hierarchy file does not exist: {}. "
+                             "Stopping before Bazel starts.".format(hier_file))
+        options.vcs_cm_hier = '+'.join(hier_files)
+    if getattr(options, 'vcs_gls', False):
+        if options.gui or options.waves is not None:
+            parser.error("--vcs-gls cannot be combined with --waves or --gui because waveform capture and the "
+                         "GUI need debug access, which disables the VCS optimizations this switch enables. "
+                         "Stopping before Bazel starts.")
+        if options.vcs_debug_access not in (None, 'none'):
+            parser.error("--vcs-gls requires VCS optimized mode; do not combine it with "
+                         "--vcs-debug-access {}. Use the default or 'none' for the SDF gate-level regression. "
+                         "Stopping before Bazel starts.".format(options.vcs_debug_access))
+    force_list_mode = getattr(options, 'force_list', None)
+    force_list_hier = getattr(options, 'force_list_hier', None)
+    force_list_compress = getattr(options, 'force_list_compress', False)
+    if any([force_list_hier is not None, force_list_compress]) and force_list_mode is None:
+        parser.error("VCS force list detail switches require '--force-list'. "
+                     "Stopping before Bazel starts.")
+    if force_list_mode and options.vcs_debug_access == 'none':
+        parser.error("--force-list requires VCS debug access because VCS reports forces only for a design "
+                     "compiled with -debug_access; --vcs-debug-access none compiles without it. Use r or full. "
+                     "Stopping before Bazel starts.")
+    if force_list_hier is not None:
+        if force_list_mode != 'all':
+            parser.error("--force-list-hier requires '--force-list all' because VCS records language "
+                         "forces only when the design is compiled with -force_list. Stopping before Bazel starts.")
+        # CLI paths belong to the invocation directory, unlike Bazel metadata.
+        options.force_list_hier = os.path.abspath(force_list_hier)
+        if not os.path.isfile(options.force_list_hier):
+            parser.error("The specified VCS force list hierarchy file does not exist: {}. "
+                         "Stopping before Bazel starts.".format(options.force_list_hier))
     if not options.xprop and any([
             options.vcs_xprop_flowctrl,
             options.vcs_xprop_mmsopt,

@@ -19,6 +19,12 @@ cd {{ bazel_runfiles_main|shell_quote }}
   {% if options.vcs_simprofile|default(none) -%}
     -simprofile \
   {% endif -%}
+  {% if options.vcs_gls|default(false) -%}
+    -hsopt=gates -hsopt=elabpart -hsopt=hsimsdfic -Xkeyopt=mvu -fullopt \
+  {% endif -%}
+  {% if options.force_list|default(none) == 'all' -%}
+    -force_list \
+  {% endif -%}
   {% if partcomp_opts -%}
     {{ partcomp_opts }} \
   {% endif -%}

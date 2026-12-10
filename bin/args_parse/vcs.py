@@ -69,8 +69,9 @@ def add_vcs_arguments(parser):
                        parent='--vcs-cm',
                        type=str,
                        default=None,
-                       help=('Pass an existing -cm_hier configuration file to VCS. Requires --vcs-cm; the path is '
-                             'validated before Bazel starts and overrides the testbench vcs_cm_hier setting.'))
+                       help=('Pass an existing -cm_hier configuration file to VCS, or several joined with \'+\' '
+                             '(a.cfg+b.cfg). Requires --vcs-cm; every path is validated before Bazel starts '
+                             'and overrides the testbench vcs_cm_hier setting.'))
     add_child_argument(gvcs,
                        '--vcs-coverage-incremental',
                        parent='--vcs-cm',
@@ -156,6 +157,50 @@ def add_vcs_arguments(parser):
                             'Compiles with -simprofile, runs simv with -simprofile MODE, and runs '
                             'profrpt -view time_all|mem_all into <job_dir>/profrpt_MODE after simulation. '
                             'Run time and memory profiling separately so results stay accurate.'))
+    gvcs.add_argument(
+        '--vcs-gls',
+        default=False,
+        action='store_true',
+        help=('One-switch performance set for VCS gate-level simulation, for both functional and SDF timing runs: '
+              'compiles with -hsopt=gates -hsopt=elabpart -hsopt=hsimsdfic -Xkeyopt=mvu -fullopt, and keeps VCS '
+              'optimized mode by using '
+              'vcs_debug_access none when --vcs-debug-access is not given. It does not add +nospecify or '
+              '+notimingcheck, so SDF path delays and timing checks keep their accuracy when SDF is annotated. '
+              'It cannot be combined with --waves, --gui, or an explicit --vcs-debug-access r/full because debug '
+              'access disables the optimizations. The -hsopt=gates limitation is that line debug on combinational '
+              'gates is not supported.'))
+    gvcs.add_argument(
+        '--force-list',
+        dest='force_list',
+        nargs='?',
+        const='all',
+        choices=['all', 'external'],
+        default=None,
+        metavar='MODE',
+        help=('Record every force, release, and $deposit of a simulation in <job_dir>/force_list.log, ordered by '
+              'simulation time. all (default when MODE is omitted) compiles with -force_list and also passes '
+              '-force_list <file> to simv, so language-level forces and external UCLI/PLI/VHPI forces are reported. '
+              'external passes the runtime option only, which reports external forces but no language forces. '
+              'Reporting needs VCS debug access, so it cannot be combined with --vcs-debug-access none.'))
+    add_child_argument(gvcs,
+                       '--force-list-hier',
+                       parent='--force-list',
+                       type=str,
+                       default=None,
+                       metavar='FILE',
+                       help=('Limit the report to selected hierarchies with runtime -force_list_hier FILE. Each line '
+                             'is "+/-<instance> <depth>": +<instance> includes that instance tree, -<instance> '
+                             'filters it out, depth 1 covers only the named instance, and depth 0 covers all '
+                             'sub-instances. Requires --force-list all because VCS records language forces only '
+                             'for a compile-time -force_list. The path is resolved here and must exist before '
+                             'Bazel starts.'))
+    add_child_argument(gvcs,
+                       '--force-list-compress',
+                       parent='--force-list',
+                       default=False,
+                       action='store_true',
+                       help=('Compress the report with runtime -force_list_compress. The artifact keeps its name '
+                             'and gains a .gz suffix (<job_dir>/force_list.log.gz). Requires --force-list.'))
     partcomp_control = gvcs.add_mutually_exclusive_group()
     partcomp_control.add_argument(
         '--vcs-partcomp',
