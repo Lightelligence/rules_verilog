@@ -109,6 +109,28 @@ def create_parser():
     add_regression_arguments(parser)
     add_flow_control_arguments(parser)
     add_basic_arguments(parser)
+    ck = parser.add_argument_group("VCS checkpoint (one test, shared filesystem)")
+    ck.add_argument("--checkpoint", metavar="NAME", help="Reserve a new checkpoint under the regression root")
+    ck.add_argument("--save-at", metavar="TIME", help="Save at e.g. 30us and stop by default")
+    ck.add_argument("--save-and-continue",
+                    action="store_true",
+                    help="Keep running after save; with --waves start FSDB only after save")
+    ck.add_argument("--checkpoint-interval",
+                    metavar="TIME",
+                    help="Continue and save every TIME after the optional pinned --save-at")
+    ck.add_argument("--checkpoint-keep",
+                    type=int,
+                    metavar="N",
+                    help="Keep N rolling images (default 2); never evict the pinned image")
+    ck.add_argument("--checkpoint-sdf",
+                    action="append",
+                    default=[],
+                    metavar="FILE",
+                    help="Override sys TB SDF discovery; specify every annotated file (repeatable)")
+    ck.add_argument("--restore", metavar="NAME[@fixed|@N]", help="Restore latest or chosen snapshot")
+    ck.add_argument("--restore-tcl", metavar="FILE", help="Source trusted Tcl after restore, before run")
+    ck.add_argument("--list-checkpoints", action="store_true", help="List saved checkpoints (standalone command)")
+    ck.add_argument("--delete-checkpoint", metavar="NAME", help="Retire a checkpoint into project trash")
     return parser
 
 
@@ -117,6 +139,21 @@ def parse_args(argv):
     parser = create_parser()
 
     options = parser.parse_args(argv)
+    if options.restore is not None or options.list_checkpoints or options.delete_checkpoint is not None:
+        parser.error("Checkpoint management must be a standalone command")
+    if options.restore_tcl is not None:
+        parser.error("--restore-tcl requires --restore")
+    if (options.checkpoint is not None or options.save_at is not None or options.save_and_continue
+            or options.checkpoint_interval is not None or options.checkpoint_keep is not None
+            or options.checkpoint_sdf):
+        if not options.checkpoint or not (options.save_at or options.checkpoint_interval):
+            parser.error("Use --checkpoint NAME with --save-at TIME and/or --checkpoint-interval TIME")
+        if options.checkpoint_keep is not None and (not options.checkpoint_interval or options.checkpoint_keep < 1):
+            parser.error("--checkpoint-keep requires a positive count and --checkpoint-interval")
+        if options.checkpoint_interval:
+            options.save_and_continue = True
+        if options.status or options.history is not None or options.discovery_only or options.no_run:
+            parser.error("Checkpoint creation requires a simulation")
     options.no_bazel_was_explicit = argument_explicitly_requested(argv, '--no-bazel')
     if options.no_compile and options.recompile:
         parser.error("--no-compile cannot be combined with --recompile.")

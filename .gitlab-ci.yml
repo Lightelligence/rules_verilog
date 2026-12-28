@@ -49,6 +49,33 @@ doc-check:
   script:
     - bash ./tests/doc_test.sh
 
+python-tests:
+  stage: test
+  timeout: 15m
+  script:
+    # conda's git needs a newer glibc than the runner provides; put the
+    # git/2.33 module (loaded by env.sh) back at the front of PATH.
+    - |
+      PATH="/global/tools/freeware/git/2.33/bin:${PATH}" python -m unittest \
+        tests.analog_file_test \
+        tests.args_parser_validation_test \
+        tests.bazel_profile_test \
+        tests.check_test_test \
+        tests.compile_cache_test \
+        tests.coverage_data_test \
+        tests.docs_test \
+        tests.lint_parser_test \
+        tests.regression_discovery_test \
+        tests.regression_report_test \
+        tests.runtime_options_test \
+        tests.sim_artifacts_test \
+        tests.simmer_results_test \
+        tests.simmer_runtime_hardening_test \
+        tests.simmer_state_test \
+        tests.vcs_checkpoint_test \
+        tests.vcs_coverage_test \
+        tests.xrun_parallel_test
+
 # Disabled: the runner's glibc is too old to start Bazel 7.7.1. Rename back to
 # 'redhat-no-license' once a suitable runner is available.
 .redhat-no-license:

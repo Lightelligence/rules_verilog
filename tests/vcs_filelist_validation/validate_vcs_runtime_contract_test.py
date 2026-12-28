@@ -357,7 +357,8 @@ run_bounded_process([
                                   pre_sim_commands=(),
                                   skip_parse_sim_log=1,
                                   check_test_path=None,
-                                  timeout_request_path=None):
+                                  timeout_request_path=None,
+                                  save_only=False):
         jinja_environment = jinja2.Environment(undefined=jinja2.StrictUndefined)
         jinja_environment.filters["shell_quote"] = shlex.quote
         simulation_template = jinja_environment.from_string(self._read_repo_file("bin/templates/sim_template.sh.j2"))
@@ -366,6 +367,7 @@ run_bounded_process([
         test_job = SimpleNamespace(
             _log_path=str(Path(job_dir) / "simulation.log"),
             job_dir=str(job_dir),
+            save_only=save_only,
             sidecar_process_groups_path=str(Path(job_dir) / ".socket_sidecar_pgids"),
             vcomper=SimpleNamespace(
                 bazel_runfiles_main=str(runfiles_root),
@@ -2906,6 +2908,39 @@ exit 0
         self.assertEqual(0, completed_process.returncode, completed_process.stderr)
         self.assertTrue((job_dir / "simulation.log.pass").is_file())
         self.assertNotIn("Cannot exec()", completed_process.stderr)
+
+    def test_sim_template_skips_log_checker_when_save_only(self):
+        temporary_root = Path(tempfile.mkdtemp(prefix="sim log checker save only "))
+        project_dir = temporary_root / "project root"
+        job_dir = temporary_root / "job output"
+        project_dir.mkdir()
+        job_dir.mkdir()
+        checker_marker = temporary_root / "checker-ran"
+        checker = job_dir / "check test.py"
+        checker.write_text("from pathlib import Path\n"
+                           "Path({!r}).write_text('ran')\n".format(str(checker_marker)),
+                           encoding="utf-8")
+        simulation_command = "printf '%s\\n' 'finish at simulation time' >> \"$TEST_LOG_PATH\""
+        rendered_script = self._render_simulation_script(
+            project_dir,
+            job_dir,
+            simulation_command,
+            skip_parse_sim_log=0,
+            check_test_path=checker,
+            save_only=True,
+        )
+        sim_script = job_dir / "sim.sh"
+        sim_script.write_text(rendered_script, encoding="utf-8")
+
+        completed_process = subprocess.run(["bash", str(sim_script)],
+                                           cwd=temporary_root,
+                                           capture_output=True,
+                                           text=True,
+                                           timeout=10)
+
+        self.assertEqual(0, completed_process.returncode, completed_process.stderr)
+        self.assertFalse(checker_marker.exists())
+        self.assertFalse((job_dir / "simulation.log.pass").exists())
 
     def test_sim_template_skips_simulation_after_preparation_failure(self):
         temporary_root = Path(tempfile.mkdtemp(prefix="sim preparation failure "))

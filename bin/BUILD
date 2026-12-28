@@ -12,6 +12,7 @@ exports_files([
     "lint_parser_vcs.py",
     "simmer.py",
     "templates/vcs_compile_template.sh.j2",
+    "vcs_checkpoint.py",
 ])
 
 py_binary(
@@ -39,7 +40,10 @@ py_binary(
 
 py_binary(
     name = "simmer",
-    srcs = ["simmer.py"],
+    srcs = [
+        "simmer.py",
+        "vcs_checkpoint.py",
+    ],
     data = glob(["templates/**"]),
     imports = ["."],
     deps = [

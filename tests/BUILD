@@ -91,6 +91,13 @@ py_test(
 )
 
 py_test(
+    name = "vcs_checkpoint_test",
+    timeout = "short",
+    srcs = ["vcs_checkpoint_test.py"],
+    data = ["//bin:vcs_checkpoint.py"],
+)
+
+py_test(
     name = "vcs_coverage_test",
     timeout = "short",
     srcs = ["vcs_coverage_test.py"],

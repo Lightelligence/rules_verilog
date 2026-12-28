@@ -407,7 +407,7 @@ function run_test {
        if [ $overall_exit_code -eq 0 ]; then overall_exit_code=1; fi
     fi
 
- {%- if options.skip_parse_sim_log == 0 %}
+ {%- if options.skip_parse_sim_log == 0 and not job.save_only|default(false) %}
     cd "$SIMRESULTS"
     local log_check_python={{ check_test_python|shell_quote }}
     local log_check_script={{ check_test_path|shell_quote }}

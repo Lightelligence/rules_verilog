@@ -353,7 +353,8 @@ def record_test_job(run, test_job, waves_script=None, waves_path=None, status=No
     stopped_at = None
     if record_status == "INTERRUPTED" and getattr(test_job, "job_stop_time", None) is None:
         stopped_at = datetime.datetime.now()
-    waves_enabled = test_job.rcfg.options.waves is not None
+    waves_enabled = test_job.rcfg.options.waves is not None and (not getattr(
+        test_job.rcfg.options, "checkpoint", None) or bool(getattr(test_job.rcfg.options, "checkpoint_probes", None)))
     waves = {"enabled": waves_enabled}
     if waves_enabled:
         if waves_script is None:
