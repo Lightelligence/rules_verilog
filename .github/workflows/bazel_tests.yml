@@ -44,6 +44,7 @@ jobs:
             "tests.simmer_results_test",
             "tests.simmer_runtime_hardening_test",
             "tests.simmer_state_test",
+            "tests.vcs_checkpoint_test",
             "tests.vcs_coverage_test",
             "tests.xrun_parallel_test"
           )

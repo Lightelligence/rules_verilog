@@ -1214,7 +1214,7 @@ class TestJob(Job):
         wave_cmd_template = self.simulator.get_wave_cmd_template()
         wave_tcl_path = os.path.join(self.job_dir, "waves.tcl")
 
-        if options.waves is not None:
+        if options.waves is not None and not getattr(options, "checkpoint", None):
             wave_capture_settings = self.simulator.get_wave_capture_options(self, wave_tcl_path)
             sim_opts += wave_capture_settings['sim_opts']
             wave_tcl_path = wave_capture_settings['wave_tcl_path']
@@ -1300,6 +1300,14 @@ class TestJob(Job):
                                                                   os.path.join(self.job_dir, "check_test.py"))
 
         sim_working_dir = self.simulator.get_sim_working_dir(self)
+        if getattr(options, "checkpoint", None):
+            import vcs_checkpoint
+            self.save_only = not options.save_and_continue
+            if options.checkpoint_probes:
+                self._prepare_wave_viewer()
+            if socket_sidecars:
+                raise ValueError("Checkpoint does not support socket sidecars")
+            simulation_command = vcs_checkpoint.prepare(self, simulation_command, log_check_args, check_test_path)
         pre_sim_commands = self.simulator.get_pre_sim_commands(self)
         post_sim_commands = self.simulator.get_post_sim_commands(self)
 
@@ -1394,6 +1402,10 @@ class TestJob(Job):
             # stderr.log instead of stdout, so point the user at it if it has
             # content. Nothing else surfaces this file for test jobs.
             self._report_wrapper_stderr()
+        elif getattr(self, "save_only", False):
+            log.info("CHECKPOINT_SAVED %s (test not completed)", options.checkpoint)
+            self.jobstatus = JobStatus.PASSED # scheduler operation only
+            self.error_message = None
         else: # PASSED
             if self.rcfg.tidy:
                 log_path = ""
@@ -1414,7 +1426,8 @@ class TestJob(Job):
                 self.error_message = "Simulation completed without producing {}.".format(self._log_path)
 
         # Wave path logging (adjust based on actual file names if they differ)
-        if options.waves is not None:
+        if options.waves is not None and (not getattr(options, "checkpoint", None)
+                                          or getattr(options, "checkpoint_probes", None)):
             wave_path = self.job_dir
             abs_wave_path = self.simulator.get_wave_artifact_path(wave_path, options.wave_type)
 
@@ -1787,6 +1800,14 @@ def main(rcfg, options, active_run=None):
     if compile_args_file and not os.path.isabs(compile_args_file):
         options.compile_args_file = os.path.abspath(os.path.join(rcfg.proj_dir, compile_args_file))
     resolve_run_simulator(rcfg, options)
+    save_only = False
+    if getattr(options, "checkpoint", None):
+        import vcs_checkpoint
+        try:
+            vcs_checkpoint.reserve(rcfg, options)
+        except (OSError, ValueError) as exc:
+            sys.exit("Checkpoint: " + str(exc))
+        save_only = not options.save_and_continue
 
     # --- Instantiate the selected simulator ---
     jm = None
@@ -1903,7 +1924,7 @@ def main(rcfg, options, active_run=None):
         )
 
     rcfg.simmer_results_run = None
-    if not options.no_run:
+    if not options.no_run and not save_only:
         rcfg.simmer_results_run = simmer_results.create_run(
             getattr(options, "simmer_argv", sys.argv),
             rcfg,
@@ -2018,7 +2039,8 @@ def main(rcfg, options, active_run=None):
             log.error("Skipping backend finalization because a process group could not be reaped")
         else:
             workflow_finalize_failed = simulator.finalize_regression_workflow()
-        regression_log_path = rv_utils.print_summary(rcfg, vcomp_jobs, jm, trd)
+        if not save_only:
+            regression_log_path = rv_utils.print_summary(rcfg, vcomp_jobs, jm, trd)
 
         category_stats = None
         if options.category_cfg is not None:
@@ -2133,7 +2155,12 @@ def main(rcfg, options, active_run=None):
         log.info(f"Exiting with status 1 due to {rcfg.log.error_count} error(s).")
         sys.exit(1)
     else:
-        log.info("All tests passed.")
+        if save_only:
+            if not os.path.isfile(os.path.join(rcfg.regression_dir, "manifest.json")):
+                sys.exit("Save did not produce a ready checkpoint")
+            log.info("Checkpoint saved; restore with simmer --restore %s", options.checkpoint)
+        else:
+            log.info("All tests passed.")
         sys.exit(0)
 
 
@@ -2236,6 +2263,10 @@ def _run_regression_cli(options, logger):
 
 
 if __name__ == '__main__':
+    if any(a.split("=")[0] in ("--restore", "--list-checkpoints", "--delete-checkpoint") for a in sys.argv[1:]):
+        import vcs_checkpoint
+        project = os.environ.get("PROJ_DIR", os.getcwd())
+        sys.exit(vcs_checkpoint.manage(sys.argv[1:], rv_utils.calc_simresults_location(project), project))
     options = parse_args(sys.argv[1:])
     if options.status:
         simmer_state.print_status(options.proj_dir)

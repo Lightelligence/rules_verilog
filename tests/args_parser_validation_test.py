@@ -266,6 +266,84 @@ class ArgsParserValidationTest(unittest.TestCase):
         self.assertIn("--vcs-gls", options.vcs_explicit_switches)
         self.assertIn("--vcs-gls", options.reproduce_args)
 
+    def test_checkpoint_flags_are_unset_by_default(self):
+        options = parse_args([])
+
+        self.assertIsNone(options.checkpoint)
+        self.assertIsNone(options.save_at)
+        self.assertFalse(options.save_and_continue)
+        self.assertIsNone(options.checkpoint_interval)
+        self.assertIsNone(options.checkpoint_keep)
+        self.assertEqual([], options.checkpoint_sdf)
+        self.assertIsNone(options.restore)
+        self.assertIsNone(options.restore_tcl)
+        self.assertFalse(options.list_checkpoints)
+        self.assertIsNone(options.delete_checkpoint)
+
+    def test_checkpoint_creation_flag_parsing(self):
+        options = parse_args(["--checkpoint", "demo", "--save-at", "30us"])
+        self.assertEqual("demo", options.checkpoint)
+        self.assertEqual("30us", options.save_at)
+        self.assertFalse(options.save_and_continue)
+        self.assertIsNone(options.checkpoint_interval)
+        self.assertEqual([], options.checkpoint_sdf)
+
+        continued = parse_args(["--checkpoint", "demo", "--save-at", "30us", "--save-and-continue"])
+        self.assertTrue(continued.save_and_continue)
+
+        interval = parse_args(["--checkpoint", "demo", "--checkpoint-interval", "5us"])
+        self.assertEqual("5us", interval.checkpoint_interval)
+        self.assertTrue(interval.save_and_continue)
+
+        rolling = parse_args([
+            "--checkpoint",
+            "demo",
+            "--checkpoint-interval",
+            "5us",
+            "--checkpoint-keep",
+            "3",
+            "--checkpoint-sdf",
+            "a.sdf",
+            "--checkpoint-sdf",
+            "b.sdf",
+        ])
+        self.assertEqual(3, rolling.checkpoint_keep)
+        self.assertEqual(["a.sdf", "b.sdf"], rolling.checkpoint_sdf)
+
+    def test_checkpoint_creation_requires_name_and_save_time(self):
+        self.assert_parse_error(["--checkpoint", "demo"])
+        self.assert_parse_error(["--save-at", "30us"])
+        self.assert_parse_error(["--checkpoint-sdf", "a.sdf"])
+        self.assert_parse_error(["--save-and-continue"])
+
+    def test_checkpoint_keep_requires_interval_and_positive_count(self):
+        self.assert_parse_error(["--checkpoint", "demo", "--save-at", "30us", "--checkpoint-keep", "2"])
+        self.assert_parse_error(["--checkpoint", "demo", "--checkpoint-interval", "5us", "--checkpoint-keep", "0"])
+
+    def test_checkpoint_creation_rejects_non_simulation_modes(self):
+        for mode in (["--status"], ["--history"], ["--discovery-only"], ["--no-run"]):
+            with self.subTest(mode=mode):
+                self.assert_parse_error(["--checkpoint", "demo", "--save-at", "30us", *mode])
+
+    def test_checkpoint_waves_flag_is_accepted_by_parser(self):
+        options = parse_args(["--checkpoint", "demo", "--save-at", "30us", "--waves"])
+        self.assertEqual("demo", options.checkpoint)
+        self.assertIsNotNone(options.waves)
+
+    def test_checkpoint_management_commands_must_be_standalone(self):
+        for argv in (
+            ["--restore", "demo"],
+            ["--list-checkpoints"],
+            ["--delete-checkpoint", "demo"],
+            ["--restore", "demo", "-t", "unit:test"],
+            ["--list-checkpoints", "--checkpoint", "demo", "--save-at", "30us"],
+        ):
+            with self.subTest(argv=argv):
+                self.assert_parse_error(argv)
+
+    def test_restore_tcl_requires_restore(self):
+        self.assert_parse_error(["--restore-tcl", "restore.tcl"])
+
 
 if __name__ == "__main__":
     unittest.main()
